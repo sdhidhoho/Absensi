@@ -1,0 +1,47 @@
+
+name: Build iDhoPres APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android Platform
+        working-directory: mobile/idhopres_app
+        run: flutter create --platforms=android .
+
+      - name: Install Dependencies
+        working-directory: mobile/idhopres_app
+        run: flutter pub get
+
+      - name: Build APK
+        working-directory: mobile/idhopres_app
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDhoPres-Android-V1
+          path: mobile/idhopres_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
