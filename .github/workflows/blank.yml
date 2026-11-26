@@ -15,6 +15,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Extract Starter ZIP
+        run: |
+          unzip -q iDhoPres_Starter_V1.zip -d extracted
+          ls -la extracted/iDhoPres_Starter_V1
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -27,21 +32,21 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android Platform
-        working-directory: mobile/idhopres_app
+      - name: Generate Android Project
+        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
         run: flutter create --platforms=android .
 
       - name: Install Dependencies
-        working-directory: mobile/idhopres_app
+        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
         run: flutter pub get
 
-      - name: Build APK
-        working-directory: mobile/idhopres_app
+      - name: Build Release APK
+        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
         run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: iDhoPres-Android-V1
-          path: mobile/idhopres_app/build/app/outputs/flutter-apk/app-release.apk
+          path: extracted/iDhoPres_Starter_V1/mobile/idhopres_app/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
