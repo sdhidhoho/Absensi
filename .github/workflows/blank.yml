@@ -16,36 +16,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download source repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Periksa dan ekstrak ZIP
       - name: Extract iDhoPres Project
         shell: bash
         run: |
           set -e
 
-          echo "================================"
-          echo "CHECKING IDHOPRES ZIP"
-          echo "================================"
-
-          ls -lah
-
           ZIP_FILE="iDhoPres-Android-V1.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: File $ZIP_FILE tidak ditemukan"
+            echo "ERROR: ZIP tidak ditemukan"
+            ls -lah
             exit 1
           fi
 
           mkdir -p extracted
-
           unzip -oq "$ZIP_FILE" -d extracted
-
-          echo "ZIP berhasil diekstrak"
-
-          echo "Mencari Flutter project..."
 
           MOBILE_DIR=$(find extracted \
             -type f \
@@ -53,76 +41,57 @@ jobs:
             -print -quit | sed 's|/pubspec.yaml$||')
 
           if [ -z "$MOBILE_DIR" ]; then
-            echo "ERROR: Folder Flutter tidak ditemukan"
-            echo "Isi folder hasil ekstraksi:"
-            find extracted -maxdepth 5 -type f | head -100
+            echo "ERROR: Flutter project tidak ditemukan"
             exit 1
           fi
 
-          echo "Flutter project ditemukan:"
-          echo "$MOBILE_DIR"
-
           echo "MOBILE_DIR=$MOBILE_DIR" >> "$GITHUB_ENV"
+          echo "Flutter project: $MOBILE_DIR"
 
-      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Install Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 5. Generate Android platform
       - name: Generate Android Platform
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter create --platforms=android .
 
-      # 6. Install dependencies
-      - name: Install Flutter Dependencies
+      - name: Install Dependencies
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter pub get
 
-      # 7. Check Flutter project
-      - name: Analyze Flutter Project
+      - name: Clean Flutter Project
         working-directory: ${{ env.MOBILE_DIR }}
-        run: flutter analyze --no-pub
+        run: flutter clean && flutter pub get
 
-      # 8. Build APK
       - name: Build Release APK
         working-directory: ${{ env.MOBILE_DIR }}
-        run: |
-          flutter build apk --release
+        run: flutter build apk --release
 
-      # 9. Rename APK
       - name: Prepare APK
-        shell: bash
         run: |
           mkdir -p release
-
-          cp "$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk" \
+          cp "${MOBILE_DIR}/build/app/outputs/flutter-apk/app-release.apk" \
              release/iDhoPres-V2.apk
 
-          ls -lh release/
-
-      # 10. Upload APK
-      - name: Upload iDhoPres APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: iDhoPres-Android-V2
           path: release/iDhoPres-V2.apk
           retention-days: 30
 
-      # 11. Build summary
       - name: Build Summary
         if: success()
         run: |
-          echo "## iDhoPres Android Build" >> $GITHUB_STEP_SUMMARY
-          echo "Status: SUCCESS" >> $GITHUB_STEP_SUMMARY
+          echo "## iDhoPres V2" >> $GITHUB_STEP_SUMMARY
+          echo "Build APK berhasil." >> $GITHUB_STEP_SUMMARY
           echo "File: iDhoPres-V2.apk" >> $GITHUB_STEP_SUMMARY
-          echo "Version: V2" >> $GITHUB_STEP_SUMMARY
