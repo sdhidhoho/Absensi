@@ -7,69 +7,122 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download source repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check and Extract ZIP
+      # 2. Periksa dan ekstrak ZIP
+      - name: Extract iDhoPres Project
+        shell: bash
         run: |
-          echo "Checking ZIP files..."
+          set -e
+
+          echo "================================"
+          echo "CHECKING IDHOPRES ZIP"
+          echo "================================"
+
           ls -lah
 
-          ZIP_FILE=$(find . -maxdepth 1 -type f \
-            -iname 'iDhoPres_Starter*.zip' | head -n 1)
+          ZIP_FILE="iDhoPres-Android-V1.zip"
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: iDhoPres Starter ZIP not found!"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: File $ZIP_FILE tidak ditemukan"
             exit 1
           fi
 
-          echo "Found: $ZIP_FILE"
           mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
 
-          MOBILE_DIR=$(find extracted -type f \
+          unzip -oq "$ZIP_FILE" -d extracted
+
+          echo "ZIP berhasil diekstrak"
+
+          echo "Mencari Flutter project..."
+
+          MOBILE_DIR=$(find extracted \
+            -type f \
             -path '*/mobile/idhopres_app/pubspec.yaml' \
-            -print -quit | xargs dirname)
+            -print -quit | sed 's|/pubspec.yaml$||')
 
           if [ -z "$MOBILE_DIR" ]; then
-            echo "ERROR: Flutter project not found!"
+            echo "ERROR: Folder Flutter tidak ditemukan"
+            echo "Isi folder hasil ekstraksi:"
+            find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
-          echo "MOBILE_DIR=$MOBILE_DIR" >> $GITHUB_ENV
+          echo "Flutter project ditemukan:"
+          echo "$MOBILE_DIR"
 
+          echo "MOBILE_DIR=$MOBILE_DIR" >> "$GITHUB_ENV"
+
+      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 4. Install Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
+      # 5. Generate Android platform
       - name: Generate Android Platform
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter create --platforms=android .
 
-      - name: Install Dependencies
+      # 6. Install dependencies
+      - name: Install Flutter Dependencies
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter pub get
 
-      - name: Build Android APK
+      # 7. Check Flutter project
+      - name: Analyze Flutter Project
         working-directory: ${{ env.MOBILE_DIR }}
-        run: flutter build apk --release
+        run: flutter analyze --no-pub
 
-      - name: Upload APK
+      # 8. Build APK
+      - name: Build Release APK
+        working-directory: ${{ env.MOBILE_DIR }}
+        run: |
+          flutter build apk --release
+
+      # 9. Rename APK
+      - name: Prepare APK
+        shell: bash
+        run: |
+          mkdir -p release
+
+          cp "$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk" \
+             release/iDhoPres-V2.apk
+
+          ls -lh release/
+
+      # 10. Upload APK
+      - name: Upload iDhoPres APK
         uses: actions/upload-artifact@v4
         with:
           name: iDhoPres-Android-V2
-          path: ${{ env.MOBILE_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          path: release/iDhoPres-V2.apk
           retention-days: 30
+
+      # 11. Build summary
+      - name: Build Summary
+        if: success()
+        run: |
+          echo "## iDhoPres Android Build" >> $GITHUB_STEP_SUMMARY
+          echo "Status: SUCCESS" >> $GITHUB_STEP_SUMMARY
+          echo "File: iDhoPres-V2.apk" >> $GITHUB_STEP_SUMMARY
+          echo "Version: V2" >> $GITHUB_STEP_SUMMARY
