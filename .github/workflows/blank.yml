@@ -15,10 +15,33 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract Starter ZIP
+      - name: Check and Extract ZIP
         run: |
-          unzip -q iDhoPres_Starter_V1.zip -d extracted
-          ls -la extracted/iDhoPres_Starter_V1
+          echo "Checking ZIP files..."
+          ls -lah
+
+          ZIP_FILE=$(find . -maxdepth 1 -type f \
+            -iname 'iDhoPres_Starter*.zip' | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: iDhoPres Starter ZIP not found!"
+            exit 1
+          fi
+
+          echo "Found: $ZIP_FILE"
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          MOBILE_DIR=$(find extracted -type f \
+            -path '*/mobile/idhopres_app/pubspec.yaml' \
+            -print -quit | xargs dirname)
+
+          if [ -z "$MOBILE_DIR" ]; then
+            echo "ERROR: Flutter project not found!"
+            exit 1
+          fi
+
+          echo "MOBILE_DIR=$MOBILE_DIR" >> $GITHUB_ENV
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -32,21 +55,21 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android Project
-        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
+      - name: Generate Android Platform
+        working-directory: ${{ env.MOBILE_DIR }}
         run: flutter create --platforms=android .
 
       - name: Install Dependencies
-        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
+        working-directory: ${{ env.MOBILE_DIR }}
         run: flutter pub get
 
-      - name: Build Release APK
-        working-directory: extracted/iDhoPres_Starter_V1/mobile/idhopres_app
+      - name: Build Android APK
+        working-directory: ${{ env.MOBILE_DIR }}
         run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: iDhoPres-Android-V1
-          path: extracted/iDhoPres_Starter_V1/mobile/idhopres_app/build/app/outputs/flutter-apk/app-release.apk
+          name: iDhoPres-Android-V2
+          path: ${{ env.MOBILE_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
