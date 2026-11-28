@@ -1,5 +1,5 @@
 
-name: Build iDhoPres APK
+name: Build iDhoPres Tahap 2
 
 on:
   workflow_dispatch:
@@ -12,41 +12,23 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract iDhoPres Project
-        shell: bash
+      - name: Extract Project
         run: |
-          set -e
-
-          ZIP_FILE="iDhoPres-Android-V1.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP tidak ditemukan"
-            ls -lah
-            exit 1
-          fi
-
           mkdir -p extracted
-          unzip -oq "$ZIP_FILE" -d extracted
+          unzip -oq iDhoPres-Android-V1.zip -d extracted
 
-          MOBILE_DIR=$(find extracted \
-            -type f \
+          DIR=$(find extracted -type f \
             -path '*/mobile/idhopres_app/pubspec.yaml' \
             -print -quit | sed 's|/pubspec.yaml$||')
 
-          if [ -z "$MOBILE_DIR" ]; then
-            echo "ERROR: Flutter project tidak ditemukan"
-            exit 1
-          fi
-
-          echo "MOBILE_DIR=$MOBILE_DIR" >> "$GITHUB_ENV"
-          echo "Flutter project: $MOBILE_DIR"
+          test -n "$DIR"
+          echo "MOBILE_DIR=$DIR" >> $GITHUB_ENV
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -60,38 +42,40 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android Platform
+      - name: Generate Android
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter create --platforms=android .
+
+      - name: Enable Internet Permission
+        working-directory: ${{ env.MOBILE_DIR }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          permission = '<uses-permission android:name="android.permission.INTERNET"/>'
+          if permission not in s:
+              s = s.replace("<application", permission + "\n    <application", 1)
+          p.write_text(s)
+          PY
 
       - name: Install Dependencies
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter pub get
 
-      - name: Clean Flutter Project
-        working-directory: ${{ env.MOBILE_DIR }}
-        run: flutter clean && flutter pub get
-
-      - name: Build Release APK
+      - name: Build APK
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter build apk --release
 
       - name: Prepare APK
         run: |
           mkdir -p release
-          cp "${MOBILE_DIR}/build/app/outputs/flutter-apk/app-release.apk" \
-             release/iDhoPres-V2.apk
+          cp "$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk" \
+            release/iDhoPres-Tahap2-V3.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: iDhoPres-Android-V2
-          path: release/iDhoPres-V2.apk
+          name: iDhoPres-Tahap2-V3
+          path: release/iDhoPres-Tahap2-V3.apk
           retention-days: 30
-
-      - name: Build Summary
-        if: success()
-        run: |
-          echo "## iDhoPres V2" >> $GITHUB_STEP_SUMMARY
-          echo "Build APK berhasil." >> $GITHUB_STEP_SUMMARY
-          echo "File: iDhoPres-V2.apk" >> $GITHUB_STEP_SUMMARY
