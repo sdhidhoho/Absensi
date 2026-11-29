@@ -52,11 +52,30 @@ jobs:
         working-directory: ${{ env.MOBILE_DIR }}
         run: flutter pub get
 
-      - name: Generate SDHI launcher icon and app name
+      - name: Generate SDHI launcher icon
+        working-directory: ${{ env.MOBILE_DIR }}
+        run: dart run flutter_launcher_icons
+
+      - name: Set app name and internet permission
         working-directory: ${{ env.MOBILE_DIR }}
         run: |
-          python3 -m pip install --quiet Pillow
-          python3 tool/generate_android_icons.py
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+
+          if "android.permission.INTERNET" not in source:
+              source = source.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
+                  1,
+              )
+
+          source = source.replace('android:label="idhopres_app"', 'android:label="iDhoPres"')
+          source = source.replace('android:label="Flutter Demo"', 'android:label="iDhoPres"')
+          manifest.write_text(source)
+          PY
 
       - name: Build release APK
         working-directory: ${{ env.MOBILE_DIR }}
